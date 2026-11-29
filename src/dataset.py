@@ -10,7 +10,7 @@ import numpy as np
 import cv2
 from sklearn.model_selection import train_test_split
 
-from src.preprocessing import preprocess_ct_pipeline
+from src.preprocessing import preprocess_ct_pipeline, EXPERIMENTS_REGISTRY
 
 
 def generate_ct_phantom(has_tumor: bool = False, size: int = 256, seed: Optional[int] = None) -> np.ndarray:
@@ -229,3 +229,124 @@ def split_data(
         "X_val": X_val, "y_val": y_val,
         "X_test": X_test, "y_test": y_test
     }
+
+
+def generate_conference_dataset(
+    base_dir: str,
+    n_train_per_class: int = 40,
+    n_test_per_class: int = 15,
+    seed: int = 42
+) -> Dict[str, int]:
+    """
+    Generates the exact conference paper folder structure:
+    pancreatic_ct/
+    └── DATASET/
+        ├── train/
+        │   └── train/
+        │       ├── normal/
+        │       └── pancreatic_tumor/
+        └── test/
+            └── test/
+                ├── normal/
+                └── pancreatic_tumor/
+    """
+    ds_root = os.path.join(base_dir, "pancreatic_ct", "DATASET")
+    train_normal_dir = os.path.join(ds_root, "train", "train", "normal")
+    train_tumor_dir = os.path.join(ds_root, "train", "train", "pancreatic_tumor")
+    test_normal_dir = os.path.join(ds_root, "test", "test", "normal")
+    test_tumor_dir = os.path.join(ds_root, "test", "test", "pancreatic_tumor")
+
+    for d in [train_normal_dir, train_tumor_dir, test_normal_dir, test_tumor_dir]:
+        os.makedirs(d, exist_ok=True)
+
+    np.random.seed(seed)
+
+    # 1. Training Normal Slices
+    for i in range(n_train_per_class):
+        slice_img = generate_ct_phantom(has_tumor=False, size=256, seed=seed + 100 + i)
+        cv2.imwrite(os.path.join(train_normal_dir, f"train_normal_{i+1:03d}.png"), slice_img)
+
+    # 2. Training Tumor Slices
+    for i in range(n_train_per_class):
+        slice_img = generate_ct_phantom(has_tumor=True, size=256, seed=seed + 200 + i)
+        cv2.imwrite(os.path.join(train_tumor_dir, f"train_tumor_{i+1:03d}.png"), slice_img)
+
+    # 3. Test Normal Slices
+    for i in range(n_test_per_class):
+        slice_img = generate_ct_phantom(has_tumor=False, size=256, seed=seed + 300 + i)
+        cv2.imwrite(os.path.join(test_normal_dir, f"test_normal_{i+1:03d}.png"), slice_img)
+
+    # 4. Test Tumor Slices
+    for i in range(n_test_per_class):
+        slice_img = generate_ct_phantom(has_tumor=True, size=256, seed=seed + 400 + i)
+        cv2.imwrite(os.path.join(test_tumor_dir, f"test_tumor_{i+1:03d}.png"), slice_img)
+
+    return {
+        "train_normal": n_train_per_class,
+        "train_tumor": n_train_per_class,
+        "test_normal": n_test_per_class,
+        "test_tumor": n_test_per_class,
+        "dataset_root": ds_root
+    }
+
+
+def load_conference_split(
+    base_dir: str,
+    split: str = "train",
+    exp_key: str = "E7",
+    target_size: Tuple[int, int] = (224, 224)
+) -> Tuple[np.ndarray, np.ndarray, List[str]]:
+    """
+    Loads images from the conference DATASET structure:
+      split: 'train' -> DATASET/train/train/{normal, pancreatic_tumor}
+      split: 'test'  -> DATASET/test/test/{normal, pancreatic_tumor}
+    Applies the image processing method corresponding to exp_key (E1 to E7).
+    """
+    ds_root = os.path.join(base_dir, "pancreatic_ct", "DATASET")
+    if not os.path.exists(ds_root):
+        # Fallback to local DATASET directly if located at top level
+        ds_root = os.path.join(base_dir, "DATASET")
+
+    split_dir = os.path.join(ds_root, split, split)
+    tumor_dir = os.path.join(split_dir, "pancreatic_tumor")
+    normal_dir = os.path.join(split_dir, "normal")
+
+    if exp_key in EXPERIMENTS_REGISTRY:
+        preprocess_fn = EXPERIMENTS_REGISTRY[exp_key]["func"]
+    else:
+        preprocess_fn = EXPERIMENTS_REGISTRY["E7"]["func"]
+
+    img_list = []
+    label_list = []
+    filenames = []
+    valid_exts = {".png", ".jpg", ".jpeg", ".tif", ".tiff"}
+
+    # Load Normal (label = 0)
+    if os.path.exists(normal_dir):
+        for f in sorted(os.listdir(normal_dir)):
+            if os.path.splitext(f)[1].lower() in valid_exts:
+                raw = cv2.imread(os.path.join(normal_dir, f), cv2.IMREAD_GRAYSCALE)
+                if raw is not None:
+                    _, norm_float = preprocess_fn(raw, target_size=target_size)
+                    img_list.append(norm_float)
+                    label_list.append(0)
+                    filenames.append(f)
+
+    # Load Tumor (label = 1)
+    if os.path.exists(tumor_dir):
+        for f in sorted(os.listdir(tumor_dir)):
+            if os.path.splitext(f)[1].lower() in valid_exts:
+                raw = cv2.imread(os.path.join(tumor_dir, f), cv2.IMREAD_GRAYSCALE)
+                if raw is not None:
+                    _, norm_float = preprocess_fn(raw, target_size=target_size)
+                    img_list.append(norm_float)
+                    label_list.append(1)
+                    filenames.append(f)
+
+    if len(img_list) == 0:
+        raise ValueError(f"No valid images found in conference dataset directory: {split_dir}")
+
+    X = np.array(img_list, dtype=np.float32)
+    y = np.array(label_list, dtype=np.int64)
+    return X, y, filenames
+

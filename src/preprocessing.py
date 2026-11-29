@@ -184,3 +184,131 @@ def preprocess_ct_pipeline(
         }
 
     return final_normalized
+
+
+# =========================================================================
+# CONTROLLED EXPERIMENTS FOR OBJECTIVE 1 (E1 TO E7 ABLATION STUDY)
+# =========================================================================
+
+def preprocess_e1_original(image: np.ndarray, target_size: Tuple[int, int] = (224, 224)) -> Tuple[np.ndarray, np.ndarray]:
+    """E1: Original images (resized, unenhanced)."""
+    img_uint8 = np.clip(image, 0, 255).astype(np.uint8)
+    if (img_uint8.shape[1], img_uint8.shape[0]) != target_size:
+        resized = cv2.resize(img_uint8, target_size, interpolation=cv2.INTER_AREA)
+    else:
+        resized = img_uint8
+    norm_float = resized.astype(np.float32) / 255.0
+    return resized, norm_float
+
+
+def preprocess_e2_normalization_only(image: np.ndarray, target_size: Tuple[int, int] = (224, 224)) -> Tuple[np.ndarray, np.ndarray]:
+    """E2: Normalization only (Min-Max [0, 1] linear stretching)."""
+    img_f = image.astype(np.float32)
+    i_min, i_max = float(np.min(img_f)), float(np.max(img_f))
+    if i_max > i_min:
+        norm_255 = ((img_f - i_min) / (i_max - i_min) * 255.0).astype(np.uint8)
+    else:
+        norm_255 = np.clip(img_f, 0, 255).astype(np.uint8)
+
+    if (norm_255.shape[1], norm_255.shape[0]) != target_size:
+        resized = cv2.resize(norm_255, target_size, interpolation=cv2.INTER_AREA)
+    else:
+        resized = norm_255
+    norm_float = resized.astype(np.float32) / 255.0
+    return resized, norm_float
+
+
+def preprocess_e3_clahe(image: np.ndarray, clip_limit: float = 2.5, grid_size: Tuple[int, int] = (8, 8), target_size: Tuple[int, int] = (224, 224)) -> Tuple[np.ndarray, np.ndarray]:
+    """E3: CLAHE directly applied without filtering or windowing."""
+    _, norm_e2 = preprocess_e2_normalization_only(image, target_size=target_size)
+    uint8_img = np.clip(norm_e2 * 255.0, 0, 255).astype(np.uint8)
+    clahe = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=grid_size)
+    enhanced = clahe.apply(uint8_img)
+    norm_float = enhanced.astype(np.float32) / 255.0
+    return enhanced, norm_float
+
+
+def preprocess_e4_median_norm(image: np.ndarray, ksize: int = 3, target_size: Tuple[int, int] = (224, 224)) -> Tuple[np.ndarray, np.ndarray]:
+    """E4: Median filtering + normalization."""
+    raw_uint8 = np.clip(image, 0, 255).astype(np.uint8)
+    denoised = cv2.medianBlur(raw_uint8, ksize)
+    return preprocess_e2_normalization_only(denoised, target_size=target_size)
+
+
+def preprocess_e5_gaussian_norm(image: np.ndarray, ksize: Tuple[int, int] = (5, 5), sigma: float = 1.0, target_size: Tuple[int, int] = (224, 224)) -> Tuple[np.ndarray, np.ndarray]:
+    """E5: Gaussian filtering + normalization."""
+    raw_uint8 = np.clip(image, 0, 255).astype(np.uint8)
+    denoised = cv2.GaussianBlur(raw_uint8, ksize, sigmaX=sigma)
+    return preprocess_e2_normalization_only(denoised, target_size=target_size)
+
+
+def preprocess_e6_bilateral_norm(image: np.ndarray, d: int = 5, sigma_color: float = 50.0, sigma_space: float = 50.0, target_size: Tuple[int, int] = (224, 224)) -> Tuple[np.ndarray, np.ndarray]:
+    """E6: Bilateral filtering + normalization."""
+    raw_uint8 = np.clip(image, 0, 255).astype(np.uint8)
+    denoised = cv2.bilateralFilter(raw_uint8, d=d, sigmaColor=sigma_color, sigmaSpace=sigma_space)
+    return preprocess_e2_normalization_only(denoised, target_size=target_size)
+
+
+def preprocess_e7_proposed_adaptive(image: np.ndarray, is_hu: bool = False, target_size: Tuple[int, int] = (224, 224)) -> Tuple[np.ndarray, np.ndarray]:
+    """E7: Proposed adaptive preprocessing (HU Windowing + Bilateral Denoising + CLAHE + Normalization)."""
+    # 1. HU Windowing
+    s1 = step1_hu_windowing(image, window_center=40.0, window_width=350.0, is_hu=is_hu)
+    # 2. Bilateral Denoising
+    s2 = step2_denoising(s1, method="bilateral", diameter=5, sigma_color=50.0, sigma_space=50.0)
+    # 3. CLAHE & Normalization
+    s3, norm_float = step3_clahe_and_normalize(s2, clip_limit=2.5, grid_size=(8, 8), target_size=target_size)
+    return s3, norm_float
+
+
+EXPERIMENTS_REGISTRY = {
+    "E1": {
+        "id": "E1",
+        "name": "Original images",
+        "category": "Baseline",
+        "func": preprocess_e1_original,
+        "description": "Raw CT slice without contrast stretching or artifact filtering."
+    },
+    "E2": {
+        "id": "E2",
+        "name": "Normalization only",
+        "category": "Standard Scaling",
+        "func": preprocess_e2_normalization_only,
+        "description": "Linear Min-Max stretching to [0, 1] range without spatial filtering."
+    },
+    "E3": {
+        "id": "E3",
+        "name": "CLAHE",
+        "category": "Histogram Equalization",
+        "func": preprocess_e3_clahe,
+        "description": "Contrast-Limited Adaptive Histogram Equalization applied directly."
+    },
+    "E4": {
+        "id": "E4",
+        "name": "Median filtering + normalization",
+        "category": "Non-linear Denoising",
+        "func": preprocess_e4_median_norm,
+        "description": "3x3 Median filter suppressing impulse noise + min-max normalization."
+    },
+    "E5": {
+        "id": "E5",
+        "name": "Gaussian filtering + normalization",
+        "category": "Linear Smoothing",
+        "func": preprocess_e5_gaussian_norm,
+        "description": "5x5 Gaussian blur (sigma=1.0) smoothing sensor mottle + normalization."
+    },
+    "E6": {
+        "id": "E6",
+        "name": "Bilateral filtering + normalization",
+        "category": "Edge-Preserving Denoising",
+        "func": preprocess_e6_bilateral_norm,
+        "description": "Bilateral filter smoothing soft-tissue while preserving borders + normalization."
+    },
+    "E7": {
+        "id": "E7",
+        "name": "Proposed adaptive preprocessing",
+        "category": "Proposed Adaptive Pipeline",
+        "func": preprocess_e7_proposed_adaptive,
+        "description": "Combined Adaptive HU Windowing + Bilateral Denoising + CLAHE + Normalization."
+    }
+}
+
