@@ -1,0 +1,142 @@
+{
+  "E1": {
+    "id": "E1",
+    "name": "Original images",
+    "category": "Baseline",
+    "description": "Raw CT slice without contrast stretching or artifact filtering.",
+    "iqa": {
+      "rms_contrast": 0.19658334262459495,
+      "snr_db": 21.64173734253485,
+      "entropy_bits": 4.8834121376731945,
+      "edge_preservation_index": 0.9929566505237438
+    },
+    "classification": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0
+    }
+  },
+  "E2": {
+    "id": "E2",
+    "name": "Normalization only",
+    "category": "Standard Scaling",
+    "description": "Linear Min-Max stretching to [0, 1] range without spatial filtering.",
+    "iqa": {
+      "rms_contrast": 0.2140594502268561,
+      "snr_db": 21.642505749964755,
+      "entropy_bits": 4.945615173382078,
+      "edge_preservation_index": 0.9927951756749136
+    },
+    "classification": {
+      "accuracy": 0.9333333333333333,
+      "precision": 0.9333333333333333,
+      "sensitivity": 0.9333333333333333,
+      "specificity": 0.9333333333333333,
+      "f1_score": 0.9333333333333333,
+      "roc_auc": 0.9955555555555555
+    }
+  },
+  "E3": {
+    "id": "E3",
+    "name": "CLAHE",
+    "category": "Histogram Equalization",
+    "description": "Contrast-Limited Adaptive Histogram Equalization applied directly.",
+    "iqa": {
+      "rms_contrast": 0.23412642181669152,
+      "snr_db": 18.827010165541157,
+      "entropy_bits": 5.774090523485212,
+      "edge_preservation_index": 0.8684302920624956
+    },
+    "classification": {
+      "accuracy": 0.7666666666666667,
+      "precision": 0.9,
+      "sensitivity": 0.6,
+      "specificity": 0.9333333333333333,
+      "f1_score": 0.72,
+      "roc_auc": 0.9688888888888889
+    }
+  },
+  "E4": {
+    "id": "E4",
+    "name": "Median filtering + normalization",
+    "category": "Non-linear Denoising",
+    "description": "3x3 Median filter suppressing impulse noise + min-max normalization.",
+    "iqa": {
+      "rms_contrast": 0.22405386065896113,
+      "snr_db": 23.11012072603312,
+      "entropy_bits": 4.177955969173253,
+      "edge_preservation_index": 0.7253377782009209
+    },
+    "classification": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0
+    }
+  },
+  "E5": {
+    "id": "E5",
+    "name": "Gaussian filtering + normalization",
+    "category": "Linear Smoothing",
+    "description": "5x5 Gaussian blur (sigma=1.0) smoothing sensor mottle + normalization.",
+    "iqa": {
+      "rms_contrast": 0.22266700073691395,
+      "snr_db": 28.902922094937757,
+      "entropy_bits": 4.4486123433661104,
+      "edge_preservation_index": 0.5570205732834667
+    },
+    "classification": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0
+    }
+  },
+  "E6": {
+    "id": "E6",
+    "name": "Bilateral filtering + normalization",
+    "category": "Edge-Preserving Denoising",
+    "description": "Bilateral filter smoothing soft-tissue while preserving borders + normalization.",
+    "iqa": {
+      "rms_contrast": 0.22356948979185803,
+      "snr_db": 24.74456724306539,
+      "entropy_bits": 4.362625782298384,
+      "edge_preservation_index": 0.6938056343190718
+    },
+    "classification": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0
+    }
+  },
+  "E7": {
+    "id": "E7",
+    "name": "Proposed adaptive preprocessing",
+    "category": "Proposed Adaptive Pipeline",
+    "description": "Combined Adaptive HU Windowing + Bilateral Denoising + CLAHE + Normalization.",
+    "iqa": {
+      "rms_contrast": 0.3567500937519504,
+      "snr_db": 25.79761158549865,
+      "entropy_bits": 6.4921724095518725,
+      "edge_preservation_index": 0.5916217447041701
+    },
+    "classification": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0
+    }
+  }
+}
