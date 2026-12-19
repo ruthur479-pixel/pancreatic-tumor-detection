@@ -5,6 +5,7 @@ __pycache__/
 
 # C extensions
 *.so
+*.pyd
 
 # Distribution / packaging
 .Python
@@ -26,16 +27,36 @@ wheels/
 
 # Virtual environments
 .env
-.venv
+.env.*
+.venv/
 env/
 venv/
 ENV/
 
 # Jupyter Notebook checkpoints
-.ipynb_checkpoints
+.ipynb_checkpoints/
 
-# Streamlit config / cache
+# Streamlit secrets, credentials & local cache
 .streamlit/secrets.toml
+.streamlit/credentials.toml
+
+# Temporary files & logs
+*.log
+*.tmp
+*.temp
+tmp/
+temp/
+
+# Private keys / credentials
+*.pem
+*.key
+credentials*.json
+
+# Large raw clinical volume uploads (prevent accidental commit of patient scans)
+*.nii
+*.nii.gz
+*.dcm
+*.dicom
 
 # IDE settings
 .vscode/

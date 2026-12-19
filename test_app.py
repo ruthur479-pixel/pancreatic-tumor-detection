@@ -3,8 +3,13 @@ Test suite to verify that all components of app.py work without error.
 """
 
 import os
+import sys
 import cv2
 import numpy as np
+
+PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+if PROJECT_DIR not in sys.path:
+    sys.path.insert(0, PROJECT_DIR)
 
 from app import load_models, get_demo_slices
 from src.preprocessing import (
@@ -12,7 +17,8 @@ from src.preprocessing import (
 )
 
 print("1. Testing model loaders...")
-svm_model, cnn_model = load_models()
+svm_model, cnn_model, model_errors = load_models()
+assert not model_errors, f"Unexpected model errors: {model_errors}"
 assert svm_model is not None, "SVM model should not be None"
 assert cnn_model is not None, "CNN model should not be None"
 print(" -> Models loaded successfully.")

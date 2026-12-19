@@ -290,7 +290,15 @@ class PancreaticCNNClassifier:
 
     def load(self, filepath: str) -> None:
         """Loads model weights."""
-        checkpoint = torch.load(filepath, map_location=self.device)
+        if not os.path.exists(filepath):
+            raise FileNotFoundError(
+                f"Trained 2D CNN weights not found at '{filepath}'. "
+                "Please verify the 'models/' directory from the repository or run 'python run_pipeline.py' to train it."
+            )
+        try:
+            checkpoint = torch.load(filepath, map_location=self.device, weights_only=False)
+        except TypeError:
+            checkpoint = torch.load(filepath, map_location=self.device)
         self.model.load_state_dict(checkpoint["model_state"])
         self.history = checkpoint.get("history", {})
         self.is_trained = checkpoint.get("is_trained", True)

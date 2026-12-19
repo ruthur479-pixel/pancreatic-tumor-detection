@@ -137,6 +137,11 @@ class PancreaticSVMClassifier:
 
     def load(self, filepath: str) -> None:
         """Loads saved SVM model and scaler."""
+        if not os.path.exists(filepath):
+            raise FileNotFoundError(
+                f"Trained SVM model not found at '{filepath}'. "
+                "Please verify the 'models/' directory from the repository or run 'python run_pipeline.py' to train it."
+            )
         data = joblib.load(filepath)
         self.model = data["model"]
         self.scaler = data["scaler"]

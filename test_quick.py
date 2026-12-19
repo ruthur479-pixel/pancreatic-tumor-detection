@@ -1,7 +1,13 @@
 """Quick verification script"""
+import os
+import sys
 import time
 import cv2
 import numpy as np
+
+PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+if PROJECT_DIR not in sys.path:
+    sys.path.insert(0, PROJECT_DIR)
 
 t0 = time.time()
 from src.dataset import generate_ct_phantom

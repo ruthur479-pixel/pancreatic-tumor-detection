@@ -91,6 +91,14 @@ def step2_denoising(
         denoised = cv2.GaussianBlur(image, (5, 5), sigmaX=1.0)
     elif method == "median":
         denoised = cv2.medianBlur(image, 3)
+    elif method == "nlm":
+        from src.adaptive_preprocessing import apply_nlm_filtering, to_display_uint8
+        den_f, _ = apply_nlm_filtering(image)
+        denoised = to_display_uint8(den_f)
+    elif method == "wavelet":
+        from src.adaptive_preprocessing import apply_wavelet_denoising, to_display_uint8
+        den_f, _ = apply_wavelet_denoising(image)
+        denoised = to_display_uint8(den_f)
     else:
         denoised = image.copy()
 
@@ -141,28 +149,45 @@ def preprocess_ct_pipeline(
     image: np.ndarray,
     is_hu: bool = False,
     target_size: Tuple[int, int] = (224, 224),
-    return_intermediates: bool = False
+    return_intermediates: bool = False,
+    use_adaptive: bool = False,
+    spacing: Tuple[float, ...] = None,
+    mask: np.ndarray = None,
 ) -> Union[np.ndarray, Dict[str, Any]]:
     """
-    Executes the complete 3-step preprocessing pipeline.
-
-    Args:
-        image: Input raw 2D CT slice.
-        is_hu: Whether raw image is in Hounsfield Units.
-        target_size: Dimensions (width, height) for final output.
-        return_intermediates: If True, returns dict with each step for visualization.
-
-    Returns:
-        If return_intermediates is False:
-            np.ndarray: Final normalized float32 array (224, 224).
-        If return_intermediates is True:
-            dict containing:
-                'raw': Original image
-                'step1_windowed': Output after Step 1 (HU windowing)
-                'step2_denoised': Output after Step 2 (Edge-preserving denoising)
-                'step3_clahe': Output after Step 3 (CLAHE visual uint8)
-                'final_normalized': Output ready for models (float32 [0, 1])
+    Executes the CT preprocessing pipeline.
+    Preserves the default 3-step pipeline for existing model compatibility, and optionally
+    routes through the 7-technique adaptive preprocessing workflow when `use_adaptive=True`.
     """
+    if use_adaptive:
+        from src.adaptive_preprocessing import (
+            analyze_ct_characteristics,
+            recommend_adaptive_pipeline,
+            run_preprocessing_pipeline,
+            prepare_for_existing_models,
+        )
+        chars = analyze_ct_characteristics(image, is_hu=is_hu, spacing=spacing)
+        rec = recommend_adaptive_pipeline(chars, has_mask=(mask is not None))
+        res = run_preprocessing_pipeline(
+            image,
+            steps=rec["selected_steps"],
+            params=rec["suggested_params"],
+            is_hu=is_hu,
+            spacing=spacing,
+            mask=mask,
+        )
+        model_ready = prepare_for_existing_models(
+            res["processed"],
+            target_size=target_size,
+            was_zscored=("zscore_normalization" in rec["selected_steps"]),
+        )
+        if return_intermediates:
+            res["recommendation"] = rec
+            res["final_normalized"] = model_ready
+            return res
+        return model_ready
+
+    # Default 3-step pipeline (preserved intact for existing models)
     # Step 1: HU Windowing
     s1_windowed = step1_hu_windowing(image, window_center=40.0, window_width=350.0, is_hu=is_hu)
 
@@ -311,4 +336,22 @@ EXPERIMENTS_REGISTRY = {
         "description": "Combined Adaptive HU Windowing + Bilateral Denoising + CLAHE + Normalization."
     }
 }
+
+# Re-export the 7 advanced & adaptive preprocessing techniques for unified pipeline access
+from src.adaptive_preprocessing import (  # noqa: E402, F401
+    HU_WINDOW_PRESETS,
+    TECHNIQUE_INFO,
+    apply_hu_windowing,
+    apply_nlm_filtering,
+    apply_bilateral_filtering,
+    apply_wavelet_denoising,
+    apply_3d_isotropic_resampling,
+    apply_roi_extraction,
+    apply_zscore_normalization,
+    analyze_ct_characteristics,
+    recommend_adaptive_pipeline,
+    run_preprocessing_pipeline,
+    prepare_for_existing_models,
+    to_display_uint8,
+)
 

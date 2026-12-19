@@ -195,7 +195,11 @@ def load_dataset_from_directory(
                     filenames.append(f)
 
     if len(img_list) == 0:
-        raise ValueError(f"No valid images found in {tumor_dir} or {normal_dir}")
+        raise FileNotFoundError(
+            f"No valid CT images found in '{tumor_dir}' or '{normal_dir}'. "
+            "Place 2D axial CT slices (PNG/JPG/TIFF) into 'data/raw/tumor/' and 'data/raw/normal/' "
+            "from PANORAMA, TCIA Pancreas-CT, or MSD Task07 datasets, or run 'python run_pipeline.py'."
+        )
 
     X = np.array(img_list, dtype=np.float32)
     y = np.array(label_list, dtype=np.int64)
@@ -344,7 +348,11 @@ def load_conference_split(
                     filenames.append(f)
 
     if len(img_list) == 0:
-        raise ValueError(f"No valid images found in conference dataset directory: {split_dir}")
+        raise FileNotFoundError(
+            f"No valid CT images found in conference dataset directory: '{split_dir}'. "
+            f"Expected subfolders: '{normal_dir}' and '{tumor_dir}'. "
+            "Restore 'pancreatic_ct/DATASET/' from the repository or populate it with real CT slices."
+        )
 
     X = np.array(img_list, dtype=np.float32)
     y = np.array(label_list, dtype=np.int64)
