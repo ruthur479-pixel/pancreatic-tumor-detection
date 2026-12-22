@@ -40,6 +40,12 @@ from src.adaptive_preprocessing import (
 )
 from src.ct_io import load_ct_input, CTData
 from src.image_quality import evaluate_image_quality
+from src.ten_techniques import (
+    TEN_TECHNIQUES_REGISTRY,
+    evaluate_10_techniques_on_slice,
+    render_10_technique_comparison_frame,
+    run_10_technique_dataset_benchmark,
+)
 from src.dataset import generate_ct_phantom, load_conference_split
 from src.svm_model import PancreaticSVMClassifier
 from src.cnn_model import PancreaticCNNClassifier, TORCH_AVAILABLE
@@ -220,9 +226,9 @@ def main():
     st.markdown("""
     <div class="conf-header">
         <span class="conf-tag">Conference Paper Edition</span>
-        <h1 class="conf-title">An Adaptive Image Preprocessing Framework for Pancreatic CT Image Analysis</h1>
+        <h1 class="conf-title">Machine Learning Based Pancreatic Tumor Detection using CT - Images</h1>
         <div class="conf-subtitle">
-            Controlled Ablation Study (E1–E7) • Quantitative Image Quality Assessment (IQA) • Machine Learning Pancreatic Tumor Detection
+            An Adaptive Image Preprocessing Framework • Controlled Ablation Study (E1–E7) • Quantitative IQA & Tumor Classification
         </div>
     </div>
     """, unsafe_allow_html=True)
@@ -377,8 +383,9 @@ def main():
         st.info("👈 Please select or upload a CT image / volume from the sidebar to begin analysis.")
         return
 
-    # Tabs Layout (keeps all existing tabs intact + adds Adaptive & 7-Technique CT Lab)
-    tab_adaptive, tab_obj1, tab_3step, tab_pred, tab_comp, tab_ds, tab_paper = st.tabs([
+    # Tabs Layout (keeps all existing tabs intact + adds 10-Technique Single-Frame Comparison)
+    tab_ten, tab_adaptive, tab_obj1, tab_3step, tab_pred, tab_comp, tab_ds, tab_paper = st.tabs([
+        "🏆 10-Technique Comparison (1 Frame)",
         "🧪 Adaptive & 7-Technique CT Lab",
         "🔬 Objective 1: Ablation Study (E1–E7)",
         "🔍 3-Step Pipeline Inspection",
@@ -389,7 +396,136 @@ def main():
     ])
 
     # =========================================================================
-    # TAB 0: ADAPTIVE & 7-TECHNIQUE CT PREPROCESSING LAB
+    # TAB 0: 10-TECHNIQUE SINGLE-FRAME COMPARISON & PREDICTION
+    # =========================================================================
+    with tab_ten:
+        st.subheader("10-Technique Pancreatic CT Preprocessing & Tumor Detection in One Frame")
+        st.write(
+            f"Comparing all **10 CT preprocessing techniques (T1–T10)** side-by-side in a single frame for `{slice_name}`, "
+            "along with quantitative Image Quality Assessment (IQA) metrics and real SVM / 2D CNN tumor predictions."
+        )
+
+        ten_eval = evaluate_10_techniques_on_slice(
+            ct_data_obj.get_slice(active_slice_idx) if ct_data_obj.is_3d else ct_data_obj.get_original_copy(),
+            svm_model=svm_model,
+            cnn_model=cnn_model,
+            target_size=(224, 224),
+        )
+        ten_records = ten_eval["records"]
+        best_tech = ten_eval["best_technique"]
+
+        # Highlight top-ranked technique and individual metric leaders
+        best_contrast = max(ten_records, key=lambda r: r["iqa"]["contrast_rms"])
+        best_snr = max(ten_records, key=lambda r: r["iqa"]["snr_db"])
+        best_entropy = max(ten_records, key=lambda r: r["iqa"]["entropy"])
+        best_epi = max(ten_records, key=lambda r: r["iqa"]["edge_preservation_index"])
+
+        st.success(
+            f"**Best Overall Technique for This Slice:** `{best_tech['id']}: {best_tech['name']}` "
+            f"(Rank **#1** | Composite IQA Score: **{best_tech['quality_score']:.1f}/100**)"
+        )
+
+        w_cols = st.columns(4)
+        w_cols[0].metric("Highest Contrast", f"{best_contrast['id']}", f"RMS = {best_contrast['iqa']['contrast_rms']:.3f}")
+        w_cols[1].metric("Highest SNR", f"{best_snr['id']}", f"{best_snr['iqa']['snr_db']:.1f} dB")
+        w_cols[2].metric("Highest Entropy", f"{best_entropy['id']}", f"{best_entropy['iqa']['entropy']:.2f} bits")
+        w_cols[3].metric("Best Edge Fidelity", f"{best_epi['id']}", f"EPI = {best_epi['iqa']['edge_preservation_index']:.3f}")
+
+        # Render all 10 techniques together in ONE visual frame
+        st.markdown("#### 1. All 10 Techniques in One Unified Frame (2×5 Comparison Grid)")
+        composite_frame_rgb = render_10_technique_comparison_frame(ten_eval, slice_name=slice_name)
+        st.image(
+            composite_frame_rgb,
+            caption="Single-frame visual comparison of all 10 techniques (green border indicates Rank #1).",
+            width='stretch',
+        )
+
+        # Provide PNG download of the 10-technique comparison frame
+        ok_png, png_buf = cv2.imencode(".png", cv2.cvtColor(composite_frame_rgb, cv2.COLOR_RGB2BGR))
+        if ok_png:
+            st.download_button(
+                label="⬇️ Download 10-Technique Comparison Frame (PNG)",
+                data=png_buf.tobytes(),
+                file_name="ten_technique_comparison_frame.png",
+                mime="image/png",
+            )
+
+        # 2. Unified 10-Technique Comparison & Prediction Table
+        st.markdown("#### 2. Quantitative Comparison & Tumor Prediction Across All 10 Techniques")
+        ten_rows = []
+        for r in ten_records:
+            svm_str = (
+                f"{r['svm']['prediction']} ({r['svm']['tumor_probability']*100:.1f}%)"
+                if r["svm"] is not None else "Model not loaded"
+            )
+            cnn_str = (
+                f"{r['cnn']['prediction']} ({r['cnn']['tumor_probability']*100:.1f}%)"
+                if r["cnn"] is not None else "Model not loaded"
+            )
+            ten_rows.append({
+                "Rank": f"#{r['rank']}" + (" 🏆" if r["rank"] == 1 else ""),
+                "ID": r["id"],
+                "Technique": r["name"],
+                "Category": r["category"],
+                "Score (/100)": round(r["quality_score"], 1),
+                "Contrast": round(r["iqa"]["contrast_rms"], 4),
+                "SNR (dB)": round(r["iqa"]["snr_db"], 2),
+                "Entropy": round(r["iqa"]["entropy"], 2),
+                "EPI": round(r["iqa"]["edge_preservation_index"], 3),
+                "SVM Prediction (Tumor %)": svm_str,
+                "CNN Prediction (Tumor %)": cnn_str,
+            })
+        st.dataframe(pd.DataFrame(ten_rows), width='stretch', hide_index=True)
+        st.caption(
+            "Composite Score (0–100) equally weights normalized Contrast, SNR, Shannon Entropy, and Edge Preservation (25% each). "
+            "Predictions come directly from the existing trained SVM & 2D CNN models (academic prototype, not clinical diagnosis)."
+        )
+
+        # 3. Dataset-Wide 10-Technique Controlled Classification Benchmark
+        st.markdown("---")
+        st.markdown("#### 3. Dataset-Wide 10-Technique Benchmark (`pancreatic_ct/DATASET/`)")
+        ten_bench_path = os.path.join(APP_DIR, "models", "ten_technique_benchmark.json")
+        if st.button("▶️ Run / Refresh 10-Technique Dataset Benchmark", key="run_ten_bench_btn"):
+            try:
+                with st.spinner("Evaluating all 10 techniques across train/test splits..."):
+                    run_10_technique_dataset_benchmark(APP_DIR)
+                st.success("10-technique dataset benchmark updated!")
+            except Exception as exc:
+                st.error(f"Benchmark error: {exc}")
+
+        if os.path.exists(ten_bench_path):
+            try:
+                with open(ten_bench_path, "r", encoding="utf-8") as f:
+                    bench_data = json.load(f)
+                bench_rows = []
+                for tid in ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10"]:
+                    if tid in bench_data:
+                        b = bench_data[tid]
+                        q = b["iqa"]
+                        c = b["classification"]
+                        bench_rows.append({
+                            "Rank": f"#{b.get('rank', '-')}" + (" 🏆" if b.get("rank") == 1 else ""),
+                            "ID": tid,
+                            "Technique": b["name"],
+                            "IQA Score": round(b.get("quality_score", 0.0), 1),
+                            "Avg Contrast": round(q["contrast_rms"], 3),
+                            "Avg SNR (dB)": round(q["snr_db"], 2),
+                            "Avg Entropy": round(q["entropy"], 2),
+                            "Avg EPI": round(q["edge_preservation_index"], 3),
+                            "Test Accuracy (%)": round(c["accuracy"] * 100, 1),
+                            "Sensitivity (%)": round(c["sensitivity"] * 100, 1),
+                            "Specificity (%)": round(c["specificity"] * 100, 1),
+                            "F1-Score (%)": round(c["f1_score"] * 100, 1),
+                            "ROC-AUC": round(c["roc_auc"], 3),
+                        })
+                st.dataframe(pd.DataFrame(bench_rows), width='stretch', hide_index=True)
+            except Exception as exc:
+                st.warning(f"Could not read saved 10-technique benchmark: {exc}")
+        else:
+            st.info("Click **Run / Refresh 10-Technique Dataset Benchmark** above (or run `python run_10_technique_benchmark.py`) to compute dataset-wide classification metrics for all 10 techniques.")
+
+    # =========================================================================
+    # TAB 1: ADAPTIVE & 7-TECHNIQUE CT PREPROCESSING LAB
     # =========================================================================
     with tab_adaptive:
         st.subheader("Adaptive & 7-Technique CT Image Preprocessing Workbench")

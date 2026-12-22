@@ -135,8 +135,16 @@ def run():
     print(f" -> Confusion Matrices:   {os.path.join(models_dir, 'confusion_matrices.png')}")
     print(f" -> Evaluation Summary:   {os.path.join(models_dir, 'evaluation_results.json')}")
     print("\nPipeline execution complete! You can now launch the Streamlit app:")
-    print("   streamlit run app.py")
+    print("   python -m streamlit run app.py")
 
 
 if __name__ == "__main__":
-    run()
+    import argparse
+    parser = argparse.ArgumentParser(description="Pancreatic Tumor Detection Pipeline")
+    parser.add_argument("--e10", action="store_true", help="Also run the fair E1-E10 per-technique SVM/CNN evaluation (saves separate *_10 files)")
+    args = parser.parse_args()
+    if args.e10:
+        from run_objective1_experiments import run_objective1_10_experiments
+        run_objective1_10_experiments(train_cnn=True)
+    else:
+        run()

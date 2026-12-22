@@ -398,6 +398,90 @@ def apply_bilateral_filtering(
     return out_arr, info
 
 
+def apply_anisotropic_diffusion(
+    image: np.ndarray,
+    n_iter: int = 10,
+    kappa: float = 0.08,
+    gamma: float = 0.10,
+    option: int = 2,
+) -> Tuple[np.ndarray, Dict[str, Any]]:
+    """
+    Perona-Malik Edge-Preserving Anisotropic Diffusion Filtering (2D & 3D).
+
+    Uses 4-neighbor (2D) or 6-neighbor (3D) explicit finite differences on [0, 1] scaled
+    intensities with strict CFL stability clamping (`gamma <= 0.25` in 2D, `<= 0.125` in 3D)
+    to prevent numerical blow-up or oscillation while preserving organ/tumour boundaries.
+    """
+    arr = validate_ct_array(image)
+    if n_iter < 1 or n_iter > 100:
+        raise ValueError(f"n_iter must be in [1, 100], got {n_iter}.")
+    if kappa <= 0:
+        raise ValueError(f"kappa must be positive, got {kappa}.")
+    if option not in (1, 2):
+        raise ValueError(f"Perona-Malik conduction option must be 1 or 2, got {option}.")
+
+    unit_arr, vmin, vmax = _scale_to_unit_and_remember(arr)
+    # Normalize kappa if user passed [0, 255]-scale gradient threshold (e.g. 15.0 or 20.0)
+    kappa_unit = float(kappa / 255.0) if kappa > 1.0 else float(kappa)
+    kappa_unit = float(np.clip(kappa_unit, 0.01, 0.50))
+
+    max_stable_gamma = 0.125 if arr.ndim == 3 else 0.20
+    safe_gamma = float(np.clip(gamma, 0.005, max_stable_gamma))
+
+    img = unit_arr.astype(np.float64, copy=True)
+
+    def _conductance(grad: np.ndarray) -> np.ndarray:
+        ratio_sq = (grad / kappa_unit) ** 2
+        if option == 1:
+            return np.exp(-np.clip(ratio_sq, 0.0, 50.0))
+        return 1.0 / (1.0 + ratio_sq)
+
+    for _ in range(int(n_iter)):
+        if img.ndim == 2:
+            padded = np.pad(img, 1, mode="edge")
+            d_n = padded[:-2, 1:-1] - img
+            d_s = padded[2:, 1:-1] - img
+            d_w = padded[1:-1, :-2] - img
+            d_e = padded[1:-1, 2:] - img
+
+            update = (
+                _conductance(d_n) * d_n
+                + _conductance(d_s) * d_s
+                + _conductance(d_w) * d_w
+                + _conductance(d_e) * d_e
+            )
+            img = np.clip(img + safe_gamma * update, 0.0, 1.0)
+        else:
+            padded = np.pad(img, 1, mode="edge")
+            d_up = padded[:-2, 1:-1, 1:-1] - img
+            d_dn = padded[2:, 1:-1, 1:-1] - img
+            d_n = padded[1:-1, :-2, 1:-1] - img
+            d_s = padded[1:-1, 2:, 1:-1] - img
+            d_w = padded[1:-1, 1:-1, :-2] - img
+            d_e = padded[1:-1, 1:-1, 2:] - img
+
+            update = (
+                _conductance(d_up) * d_up
+                + _conductance(d_dn) * d_dn
+                + _conductance(d_n) * d_n
+                + _conductance(d_s) * d_s
+                + _conductance(d_w) * d_w
+                + _conductance(d_e) * d_e
+            )
+            img = np.clip(img + safe_gamma * update, 0.0, 1.0)
+
+    out_arr = _restore_intensity_range(img.astype(np.float32), vmin, vmax)
+    info = {
+        "technique": "anisotropic_diffusion",
+        "backend": f"Perona-Malik {arr.ndim}D Stable PDE",
+        "n_iter": int(n_iter),
+        "kappa_unit": float(kappa_unit),
+        "gamma_used": float(safe_gamma),
+        "option": int(option),
+    }
+    return out_arr, info
+
+
 # =========================================================================
 # 4. WAVELET-BASED DENOISING
 # =========================================================================

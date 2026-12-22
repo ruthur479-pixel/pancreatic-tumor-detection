@@ -1,0 +1,252 @@
+{
+  "T1": {
+    "id": "T1",
+    "name": "Original CT Image",
+    "category": "Baseline",
+    "iqa": {
+      "contrast_rms": 0.19658334262459495,
+      "snr_db": 21.641737342674443,
+      "entropy": 4.8834121376731945,
+      "edge_preservation_index": 0.9963387928209806
+    },
+    "classification": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0,
+      "tp": 15,
+      "fp": 0,
+      "tn": 15,
+      "fn": 0
+    },
+    "quality_score": 45.64,
+    "rank": 4
+  },
+  "T2": {
+    "id": "T2",
+    "name": "Min-Max Normalization",
+    "category": "Intensity Scaling",
+    "iqa": {
+      "contrast_rms": 0.2140594502268561,
+      "snr_db": 21.642505750083217,
+      "entropy": 4.945615173382078,
+      "edge_preservation_index": 0.9962943917468337
+    },
+    "classification": {
+      "accuracy": 0.9333333333333333,
+      "precision": 0.9333333333333333,
+      "sensitivity": 0.9333333333333333,
+      "specificity": 0.9333333333333333,
+      "f1_score": 0.9333333333333333,
+      "roc_auc": 0.9955555555555555,
+      "tp": 14,
+      "fp": 1,
+      "tn": 14,
+      "fn": 1
+    },
+    "quality_score": 48.91,
+    "rank": 2
+  },
+  "T3": {
+    "id": "T3",
+    "name": "CLAHE",
+    "category": "Histogram Equalization",
+    "iqa": {
+      "contrast_rms": 0.23412642181669152,
+      "snr_db": 18.82701016562012,
+      "entropy": 5.774090523485212,
+      "edge_preservation_index": 0.8685935798303637
+    },
+    "classification": {
+      "accuracy": 0.7666666666666667,
+      "precision": 0.9,
+      "sensitivity": 0.6,
+      "specificity": 0.9333333333333333,
+      "f1_score": 0.72,
+      "roc_auc": 0.9688888888888889,
+      "tp": 9,
+      "fp": 1,
+      "tn": 14,
+      "fn": 6
+    },
+    "quality_score": 48.2,
+    "rank": 3
+  },
+  "T4": {
+    "id": "T4",
+    "name": "Median Filtering",
+    "category": "Non-Linear Denoising",
+    "iqa": {
+      "contrast_rms": 0.22405386065896113,
+      "snr_db": 23.11012072614563,
+      "entropy": 4.177955969173253,
+      "edge_preservation_index": 0.7439508080981021
+    },
+    "classification": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0,
+      "tp": 15,
+      "fp": 0,
+      "tn": 15,
+      "fn": 0
+    },
+    "quality_score": 35.8,
+    "rank": 8
+  },
+  "T5": {
+    "id": "T5",
+    "name": "Gaussian Filtering",
+    "category": "Linear Smoothing",
+    "iqa": {
+      "contrast_rms": 0.22266700073691395,
+      "snr_db": 28.902922095045916,
+      "entropy": 4.4486123433661104,
+      "edge_preservation_index": 0.5896777894764326
+    },
+    "classification": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0,
+      "tp": 15,
+      "fp": 0,
+      "tn": 15,
+      "fn": 0
+    },
+    "quality_score": 42.87,
+    "rank": 5
+  },
+  "T6": {
+    "id": "T6",
+    "name": "Bilateral Filtering",
+    "category": "Edge-Preserving Denoise",
+    "iqa": {
+      "contrast_rms": 0.22356948979185803,
+      "snr_db": 24.744567243175638,
+      "entropy": 4.362625782298384,
+      "edge_preservation_index": 0.7065809903315408
+    },
+    "classification": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0,
+      "tp": 15,
+      "fp": 0,
+      "tn": 15,
+      "fn": 0
+    },
+    "quality_score": 39.0,
+    "rank": 7
+  },
+  "T7": {
+    "id": "T7",
+    "name": "Non-Local Means Denoising",
+    "category": "Patch Denoising",
+    "iqa": {
+      "contrast_rms": 0.21479148189873085,
+      "snr_db": 22.575141710528747,
+      "entropy": 3.7303027150859878,
+      "edge_preservation_index": 0.8930876648050506
+    },
+    "classification": {
+      "accuracy": 0.8666666666666667,
+      "precision": 0.9230769230769231,
+      "sensitivity": 0.8,
+      "specificity": 0.9333333333333333,
+      "f1_score": 0.8571428571428571,
+      "roc_auc": 0.9644444444444444,
+      "tp": 12,
+      "fp": 1,
+      "tn": 14,
+      "fn": 3
+    },
+    "quality_score": 35.78,
+    "rank": 9
+  },
+  "T8": {
+    "id": "T8",
+    "name": "Wavelet Denoising",
+    "category": "Frequency Denoising",
+    "iqa": {
+      "contrast_rms": 0.21396653580912559,
+      "snr_db": 24.836531228329026,
+      "entropy": 4.462397721314128,
+      "edge_preservation_index": 0.7520498411624974
+    },
+    "classification": {
+      "accuracy": 0.9666666666666667,
+      "precision": 0.9375,
+      "sensitivity": 1.0,
+      "specificity": 0.9333333333333333,
+      "f1_score": 0.967741935483871,
+      "roc_auc": 0.9955555555555555,
+      "tp": 15,
+      "fp": 1,
+      "tn": 14,
+      "fn": 0
+    },
+    "quality_score": 40.51,
+    "rank": 6
+  },
+  "T9": {
+    "id": "T9",
+    "name": "HU Windowing + Z-Score",
+    "category": "Clinical Standardization",
+    "iqa": {
+      "contrast_rms": 0.2576811462564791,
+      "snr_db": 16.364938922179693,
+      "entropy": 6.579369622259176,
+      "edge_preservation_index": 0.4155154411394604
+    },
+    "classification": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0,
+      "tp": 15,
+      "fp": 0,
+      "tn": 15,
+      "fn": 0
+    },
+    "quality_score": 34.54,
+    "rank": 10
+  },
+  "T10": {
+    "id": "T10",
+    "name": "Proposed Adaptive Preprocessing",
+    "category": "Proposed Adaptive",
+    "iqa": {
+      "contrast_rms": 0.3567500937519504,
+      "snr_db": 25.797611585531584,
+      "entropy": 6.4921724095518725,
+      "edge_preservation_index": 0.6020466301479038
+    },
+    "classification": {
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "f1_score": 1.0,
+      "roc_auc": 1.0,
+      "tp": 15,
+      "fp": 0,
+      "tn": 15,
+      "fn": 0
+    },
+    "quality_score": 76.07,
+    "rank": 1
+  }
+}

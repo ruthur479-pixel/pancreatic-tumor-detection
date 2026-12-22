@@ -26,10 +26,18 @@ CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 if CURRENT_DIR not in sys.path:
     sys.path.insert(0, CURRENT_DIR)
 
-from src.preprocessing import EXPERIMENTS_REGISTRY
+from src.preprocessing import EXPERIMENTS_REGISTRY, EXPERIMENTS_REGISTRY_10
 from src.image_quality import evaluate_image_quality
 from src.feature_extraction import extract_radiomic_features
 from src.dataset import generate_conference_dataset, load_conference_split
+from src.svm_model import PancreaticSVMClassifier
+from src.cnn_model import PancreaticCNNClassifier, TORCH_AVAILABLE
+from src.evaluate import (
+    compute_metrics,
+    plot_ablation_iqa_10,
+    plot_ablation_classification_10,
+    plot_ablation_confusion_matrices_10,
+)
 
 
 def run_objective1_experiments():
@@ -236,5 +244,149 @@ def plot_ablation_charts(results: dict, output_dir: str):
     print(f"[Saved] IQA metrics chart:   {chart2_path}")
 
 
+def run_objective1_10_experiments(train_cnn: bool = True):
+    """
+    Extended Objective 1 Controlled Preprocessing Ablation Study (E1 to E10).
+    - Preserves original E1-E7 files untouched; writes all E1-E10 results to separate files:
+        models/objective1_ablation_results_10.json
+        models/objective1_iqa_metrics_10.png
+        models/objective1_classification_ablation_10.png
+        models/objective1_svm_confusion_matrices_10.png
+        models/objective1_cnn_confusion_matrices_10.png
+    - Trains separate matched SVM and 2D CNN models per preprocessing technique using:
+        * Identical train (80) and held-out test (30) splits from pancreatic_ct/DATASET/
+        * Identical model architectures and hyperparameters
+        * StandardScaler & CNN inner validation split fitted strictly on training data (zero leakage)
+    """
+    from sklearn.model_selection import train_test_split
+
+    print("=" * 90)
+    print(" OBJECTIVE 1 (EXTENDED): 10-TECHNIQUE CONTROLLED ABLATION STUDY (E1 - E10)")
+    print(" Preserves original E1-E7 results | Separate fair models per preprocessing method")
+    print("=" * 90, flush=True)
+
+    base_dir = CURRENT_DIR
+    ds_root = os.path.join(base_dir, "pancreatic_ct", "DATASET")
+    models_dir = os.path.join(base_dir, "models")
+    svm_dir = os.path.join(models_dir, "e1_e10_svm")
+    cnn_dir = os.path.join(models_dir, "e1_e10_cnn")
+    os.makedirs(svm_dir, exist_ok=True)
+    os.makedirs(cnn_dir, exist_ok=True)
+
+    # Load raw test images once for consistent reference comparison
+    raw_test_imgs = []
+    for split_sub in ["normal", "pancreatic_tumor"]:
+        p_dir = os.path.join(ds_root, "test", "test", split_sub)
+        if not os.path.exists(p_dir):
+            raise FileNotFoundError(
+                f"Conference test folder missing: '{p_dir}'. Restore 'pancreatic_ct/DATASET/' first."
+            )
+        for f in sorted(os.listdir(p_dir)):
+            if f.lower().endswith((".png", ".jpg", ".jpeg", ".tif", ".tiff")):
+                img = cv2.imread(os.path.join(p_dir, f), cv2.IMREAD_GRAYSCALE)
+                if img is not None:
+                    raw_test_imgs.append(img)
+
+    if not raw_test_imgs:
+        raise FileNotFoundError("No valid CT images found in conference test dataset.")
+
+    experiment_keys = [f"E{i}" for i in range(1, 11)]
+    results_10 = {}
+
+    for exp_id in experiment_keys:
+        exp_info = EXPERIMENTS_REGISTRY_10[exp_id]
+        prep_fn = exp_info["func"]
+        print(f"\n[{exp_id}] {exp_info['name']}...", flush=True)
+
+        # 1. Quantitative Image Quality Assessment (IQA) on test images
+        iqa_list = []
+        for ref_img in raw_test_imgs:
+            proc_u8, _ = prep_fn(ref_img, target_size=(224, 224))
+            iqa_list.append(evaluate_image_quality(proc_u8, ref_img))
+
+        avg_iqa = {
+            "rms_contrast": float(np.mean([m["contrast_rms"] for m in iqa_list])),
+            "snr_db": float(np.mean([m["snr_db"] for m in iqa_list])),
+            "entropy_bits": float(np.mean([m["entropy"] for m in iqa_list])),
+            "edge_preservation_index": float(np.mean([m["edge_preservation_index"] for m in iqa_list])),
+        }
+
+        # 2. Load Identical Train (80) & Test (30) Splits Preprocessed by exp_id
+        X_train, y_train, _ = load_conference_split(base_dir, split="train", exp_key=exp_id, target_size=(224, 224))
+        X_test, y_test, _ = load_conference_split(base_dir, split="test", exp_key=exp_id, target_size=(224, 224))
+
+        # 3. Matched SVM Model (StandardScaler fit on training split ONLY)
+        svm_clf = PancreaticSVMClassifier(c_param=2.0, kernel="rbf", gamma="scale")
+        svm_clf.train(X_train, y_train)
+        svm_preds, svm_probs = svm_clf.predict_batch(X_test)
+        svm_metrics = compute_metrics(y_test, svm_preds, svm_probs[:, 1])
+        svm_ckpt_path = os.path.join(svm_dir, f"svm_{exp_id}.joblib")
+        svm_clf.save(svm_ckpt_path)
+
+        # 4. Matched 2D CNN Model (inner val split inside train ONLY - zero test leakage)
+        cnn_metrics = None
+        cnn_ckpt_path = None
+        if train_cnn and TORCH_AVAILABLE:
+            import torch
+            torch.manual_seed(42)
+            np.random.seed(42)
+            X_tr_sub, X_val_sub, y_tr_sub, y_val_sub = train_test_split(
+                X_train, y_train, test_size=0.20, random_state=42, stratify=y_train
+            )
+            cnn_clf = PancreaticCNNClassifier(device="cpu")
+            cnn_clf.train(X_tr_sub, y_tr_sub, X_val_sub, y_val_sub, epochs=10, batch_size=8, lr=0.001)
+            cnn_preds, cnn_probs = cnn_clf.predict_batch(X_test)
+            cnn_metrics = compute_metrics(y_test, cnn_preds, cnn_probs[:, 1])
+            cnn_ckpt_path = os.path.join(cnn_dir, f"cnn_{exp_id}.pt")
+            cnn_clf.save(cnn_ckpt_path)
+
+        results_10[exp_id] = {
+            "id": exp_id,
+            "name": exp_info["name"],
+            "category": exp_info["category"],
+            "description": exp_info["description"],
+            "params": {k: (list(v) if isinstance(v, tuple) else v) for k, v in exp_info.get("params", {}).items()},
+            "train_size": int(len(X_train)),
+            "test_size": int(len(X_test)),
+            "iqa": avg_iqa,
+            "svm": svm_metrics,
+            "cnn": cnn_metrics,
+            "svm_checkpoint": os.path.relpath(svm_ckpt_path, base_dir),
+            "cnn_checkpoint": os.path.relpath(cnn_ckpt_path, base_dir) if cnn_ckpt_path else None,
+        }
+
+        cnn_acc_str = f"{cnn_metrics['accuracy']*100:.1f}%" if cnn_metrics else "N/A"
+        print(
+            f" -> {exp_id}: Contrast={avg_iqa['rms_contrast']:.3f}, SNR={avg_iqa['snr_db']:.2f}dB, "
+            f"Entropy={avg_iqa['entropy_bits']:.2f}, EPI={avg_iqa['edge_preservation_index']:.3f} | "
+            f"SVM Acc={svm_metrics['accuracy']*100:.1f}% | CNN Acc={cnn_acc_str}",
+            flush=True,
+        )
+
+    # Save new 10-technique results to separate JSON (leaving original E1-E7 untouched)
+    out_json = os.path.join(models_dir, "objective1_ablation_results_10.json")
+    with open(out_json, "w", encoding="utf-8") as f:
+        json.dump(results_10, f, indent=2)
+    print(f"\n[Saved] E1-E10 JSON results: {out_json}", flush=True)
+
+    # Save new E1-E10 plots to separate filenames
+    plot_ablation_iqa_10(results_10, os.path.join(models_dir, "objective1_iqa_metrics_10.png"))
+    plot_ablation_classification_10(results_10, os.path.join(models_dir, "objective1_classification_ablation_10.png"))
+    plot_ablation_confusion_matrices_10(results_10, "svm", os.path.join(models_dir, "objective1_svm_confusion_matrices_10.png"))
+    if train_cnn and TORCH_AVAILABLE:
+        plot_ablation_confusion_matrices_10(results_10, "cnn", os.path.join(models_dir, "objective1_cnn_confusion_matrices_10.png"))
+
+    print("[Saved] E1-E10 plots to models/*_10.png", flush=True)
+    return results_10
+
+
 if __name__ == "__main__":
-    run_objective1_experiments()
+    import argparse
+    parser = argparse.ArgumentParser(description="Run Objective 1 Ablation Experiments")
+    parser.add_argument("--ten", action="store_true", help="Run extended E1-E10 ablation study (saves separate *_10 files)")
+    parser.add_argument("--no-cnn", action="store_true", help="Skip CNN training during --ten run")
+    args = parser.parse_args()
+    if args.ten:
+        run_objective1_10_experiments(train_cnn=not args.no_cnn)
+    else:
+        run_objective1_experiments()

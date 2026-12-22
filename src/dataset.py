@@ -10,7 +10,7 @@ import numpy as np
 import cv2
 from sklearn.model_selection import train_test_split
 
-from src.preprocessing import preprocess_ct_pipeline, EXPERIMENTS_REGISTRY
+from src.preprocessing import preprocess_ct_pipeline, EXPERIMENTS_REGISTRY, EXPERIMENTS_REGISTRY_10
 
 
 def generate_ct_phantom(has_tumor: bool = False, size: int = 256, seed: Optional[int] = None) -> np.ndarray:
@@ -315,7 +315,9 @@ def load_conference_split(
     tumor_dir = os.path.join(split_dir, "pancreatic_tumor")
     normal_dir = os.path.join(split_dir, "normal")
 
-    if exp_key in EXPERIMENTS_REGISTRY:
+    if exp_key in EXPERIMENTS_REGISTRY_10:
+        preprocess_fn = EXPERIMENTS_REGISTRY_10[exp_key]["func"]
+    elif exp_key in EXPERIMENTS_REGISTRY:
         preprocess_fn = EXPERIMENTS_REGISTRY[exp_key]["func"]
     else:
         preprocess_fn = EXPERIMENTS_REGISTRY["E7"]["func"]

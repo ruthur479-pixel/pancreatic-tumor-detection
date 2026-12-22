@@ -14,16 +14,38 @@ import cv2
 from scipy import ndimage
 
 
+def _sanitize_image_array(image: np.ndarray) -> np.ndarray:
+    """Converts input to finite float64 array without mutating the source."""
+    arr = np.asarray(image, dtype=np.float64)
+    if arr.ndim == 3:
+        arr = arr[arr.shape[0] // 2]
+    if not np.all(np.isfinite(arr)):
+        finite_vals = arr[np.isfinite(arr)]
+        fill_max = float(np.max(finite_vals)) if finite_vals.size > 0 else 0.0
+        arr = np.nan_to_num(arr, nan=0.0, posinf=fill_max, neginf=0.0)
+    return arr
+
+
+def _to_unit_float64(image: np.ndarray) -> np.ndarray:
+    """Maps 2D array safely to [0, 1] float64."""
+    img_float = _sanitize_image_array(image)
+    i_max = float(np.max(img_float)) if img_float.size > 0 else 0.0
+    i_min = float(np.min(img_float)) if img_float.size > 0 else 0.0
+    if i_min < 0.0 or i_max > 255.0:
+        if i_max - i_min > 1e-8:
+            return (img_float - i_min) / (i_max - i_min)
+        return np.zeros_like(img_float, dtype=np.float64)
+    if i_max > 1.0:
+        return np.clip(img_float / 255.0, 0.0, 1.0)
+    return np.clip(img_float, 0.0, 1.0)
+
+
 def compute_contrast(image: np.ndarray) -> Dict[str, float]:
     """
     Computes RMS contrast (standard deviation of pixel intensities)
     and Michelson contrast across the image.
     """
-    img_float = image.astype(np.float64)
-    if img_float.max() > 1.0:
-        img_norm = img_float / 255.0
-    else:
-        img_norm = img_float
+    img_norm = _to_unit_float64(image)
 
     rms_contrast = float(np.std(img_norm))
     i_min = float(np.min(img_norm))
@@ -35,8 +57,8 @@ def compute_contrast(image: np.ndarray) -> Dict[str, float]:
         michelson = 0.0
 
     return {
-        "rms_contrast": rms_contrast,
-        "michelson_contrast": michelson
+        "rms_contrast": float(np.nan_to_num(rms_contrast, nan=0.0)),
+        "michelson_contrast": float(np.nan_to_num(michelson, nan=0.0))
     }
 
 
@@ -45,11 +67,7 @@ def compute_snr(image: np.ndarray) -> Dict[str, float]:
     Computes estimated Signal-to-Noise Ratio (SNR).
     Uses high-frequency residual subtraction to estimate sensor noise standard deviation.
     """
-    img_float = image.astype(np.float64)
-    if img_float.max() > 1.0:
-        img_norm = img_float / 255.0
-    else:
-        img_norm = img_float
+    img_norm = _to_unit_float64(image)
 
     # Low-pass baseline to separate structural signal from high-frequency noise
     smoothed = ndimage.gaussian_filter(img_norm, sigma=1.0)
@@ -60,14 +78,14 @@ def compute_snr(image: np.ndarray) -> Dict[str, float]:
 
     if noise_std > 1e-6:
         snr_linear = float(signal_mean / noise_std)
-        snr_db = float(10.0 * np.log10((signal_mean ** 2) / (noise_std ** 2 + 1e-12)))
+        snr_db = float(10.0 * np.log10((signal_mean ** 2 + 1e-12) / (noise_std ** 2 + 1e-12)))
     else:
         snr_linear = 50.0
         snr_db = 34.0
 
     return {
-        "snr_linear": snr_linear,
-        "snr_db": snr_db
+        "snr_linear": float(np.nan_to_num(snr_linear, nan=0.0)),
+        "snr_db": float(np.nan_to_num(snr_db, nan=0.0))
     }
 
 
@@ -76,16 +94,18 @@ def compute_entropy(image: np.ndarray) -> float:
     Computes Shannon Information Entropy (bits) from the grayscale histogram.
     Quantifies the richness of tissue detail and contrast distribution.
     """
-    if image.dtype != np.uint8:
-        img_uint8 = np.clip(image * 255.0, 0, 255).astype(np.uint8)
-    else:
+    if isinstance(image, np.ndarray) and image.dtype == np.uint8:
         img_uint8 = image
+    else:
+        img_uint8 = np.clip(_to_unit_float64(image) * 255.0, 0, 255).astype(np.uint8)
 
     hist, _ = np.histogram(img_uint8.ravel(), bins=256, range=(0, 256), density=True)
     # Remove zeros for log2
     p = hist[hist > 0]
+    if p.size == 0:
+        return 0.0
     entropy_val = float(-np.sum(p * np.log2(p)))
-    return entropy_val
+    return float(np.nan_to_num(entropy_val, nan=0.0))
 
 
 def compute_edge_preservation_index(
@@ -100,16 +120,12 @@ def compute_edge_preservation_index(
         EPI = sum((dI_proc - mean(dI_proc)) * (dI_ref - mean(dI_ref))) /
               sqrt(sum((dI_proc - mean(dI_proc))^2) * sum((dI_ref - mean(dI_ref))^2))
     """
-    def to_float(img):
-        f = img.astype(np.float64)
-        return f / 255.0 if f.max() > 1.0 else f
-
-    proc_f = to_float(processed_image)
-    ref_f = to_float(reference_image)
+    proc_f = _to_unit_float64(processed_image)
+    ref_f = _to_unit_float64(reference_image)
 
     # Resize reference if shapes differ
     if proc_f.shape != ref_f.shape:
-        ref_f = cv2.resize(ref_f, (proc_f.shape[1], proc_f.shape[0]))
+        ref_f = cv2.resize(ref_f, (proc_f.shape[1], proc_f.shape[0]), interpolation=cv2.INTER_AREA)
 
     # Standard 3x3 Laplacian high-pass kernel
     kernel = np.array([
@@ -124,14 +140,17 @@ def compute_edge_preservation_index(
     d_proc_diff = delta_proc - np.mean(delta_proc)
     d_ref_diff = delta_ref - np.mean(delta_ref)
 
-    numerator = np.sum(d_proc_diff * d_ref_diff)
-    denominator = np.sqrt(np.sum(d_proc_diff ** 2) * np.sum(d_ref_diff ** 2))
+    norm_proc = float(np.sum(d_proc_diff ** 2))
+    norm_ref = float(np.sum(d_ref_diff ** 2))
+    denominator = float(np.sqrt(norm_proc * norm_ref))
 
     if denominator > 1e-8:
+        numerator = float(np.sum(d_proc_diff * d_ref_diff))
         epi = float(numerator / denominator)
-        return float(np.clip(epi, 0.0, 1.0))
-    else:
+        return float(np.clip(np.nan_to_num(epi, nan=0.0), 0.0, 1.0))
+    if norm_proc <= 1e-8 and norm_ref <= 1e-8:
         return 1.0
+    return 0.0
 
 
 def evaluate_image_quality(

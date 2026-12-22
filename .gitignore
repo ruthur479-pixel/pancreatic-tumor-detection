@@ -40,12 +40,16 @@ ENV/
 .streamlit/secrets.toml
 .streamlit/credentials.toml
 
-# Temporary files & logs
+# Temporary files, caches & local reports
 *.log
 *.tmp
 *.temp
+*.bak
+.cache/
+.pytest_cache/
 tmp/
 temp/
+*.docx
 
 # Private keys / credentials
 *.pem
